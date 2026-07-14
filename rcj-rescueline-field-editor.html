@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RCJ Rescue Line フィールドエディタ</title>
+<style>
+  :root{
+    --bg:#12151b;
+    --panel:#1a1e26;
+    --panel2:#20242e;
+    --border:#2a3040;
+    --text:#e7e9ee;
+    --muted:#8b93a1;
+    --accent:#ff8a3d;
+    --accent2:#4fd1c5;
+    --danger:#ef5b5b;
+    --radius:8px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic Medium",Meiryo,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    overflow:hidden;
+  }
+  #app{display:flex; flex-direction:column; height:100vh;}
+
+  /* ---------- top bar ---------- */
+  #topbar{
+    display:flex; align-items:center; gap:10px;
+    padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--border);
+    flex-wrap:wrap; z-index:5;
+  }
+  #topbar h1{font-size:14px; font-weight:700; margin:0 14px 0 0; letter-spacing:.02em; white-space:nowrap; color:var(--text);}
+  #topbar h1 span{color:var(--accent);}
+  .btn{
+    display:inline-flex; align-items:center; gap:6px;
+    background:var(--panel2); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:6px 10px; font-size:12px; cursor:pointer; white-space:nowrap;
+    transition:background .12s, border-color .12s;
+  }
+  .btn:hover{background:#262b36; border-color:#3a4254;}
+  .btn:active{transform:translateY(1px);}
+  .btn.primary{background:var(--accent); color:#1a1206; border-color:var(--accent); font-weight:700;}
+  .btn.primary:hover{background:#ff9a56;}
+  .btn.danger{color:var(--danger); border-color:#4a2a2a;}
+  .btn.on{border-color:var(--accent2); color:var(--accent2);}
+  .sep{width:1px; align-self:stretch; background:var(--border); margin:0 2px;}
+  .stepper{display:flex; align-items:center; gap:4px; background:var(--panel2); border:1px solid var(--border); border-radius:6px; padding:3px 6px;}
+  .stepper button{background:transparent; border:none; color:var(--text); font-size:14px; cursor:pointer; width:20px; height:20px; border-radius:4px;}
+  .stepper button:hover{background:#2f3542;}
+  .stepper .val{font-family:"SF Mono",Consolas,monospace; font-size:12px; min-width:64px; text-align:center; color:var(--muted);}
+  .grow{flex:1;}
+  #stats{font-size:11px; color:var(--muted); font-family:"SF Mono",Consolas,monospace; white-space:nowrap;}
+
+  /* ---------- workspace ---------- */
+  #workspace{flex:1; position:relative; overflow:hidden;}
+  #viewport{position:absolute; inset:0;}
+  #mainCanvas{position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab;}
+  #mainCanvas.panning{cursor:grabbing;}
+  #cubeWrap{position:absolute; top:14px; right:14px; width:132px; text-align:center; user-select:none;}
+  #cubeCanvas{width:132px; height:132px; cursor:pointer; filter:drop-shadow(0 4px 10px rgba(0,0,0,.5));}
+  #fitBtn{margin-top:6px; width:100%;}
+  #hint{
+    position:absolute; left:14px; bottom:14px; font-size:11px; color:var(--muted);
+    background:rgba(20,23,30,.7); border:1px solid var(--border); padding:6px 10px; border-radius:6px;
+    line-height:1.6; pointer-events:none;
+  }
+  #placeInfo{
+    position:absolute; left:14px; top:14px; display:flex; gap:8px; align-items:center;
+    background:rgba(20,23,30,.85); border:1px solid var(--border); padding:6px 8px; border-radius:8px;
+  }
+  #placeInfo .label{font-size:11px; color:var(--muted);}
+  #selPanel{
+    position:absolute; left:14px; top:64px; background:var(--panel); border:1px solid var(--border);
+    border-radius:10px; padding:10px; width:230px; box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+  #selPanel.hidden{display:none;}
+  #selPanel h3{margin:0 0 8px; font-size:12px; color:var(--accent2);}
+  #selPanel .row{display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap;}
+  #selPanel label{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); cursor:pointer;}
+  #toast{
+    position:absolute; left:50%; top:16px; transform:translateX(-50%);
+    background:#1e2530; border:1px solid var(--accent2); color:var(--text);
+    padding:7px 14px; border-radius:20px; font-size:12px; opacity:0; pointer-events:none;
+    transition:opacity .25s, transform .25s;
+  }
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(4px);}
+  #helpPanel{
+    position:absolute; right:14px; bottom:14px; width:280px; background:var(--panel);
+    border:1px solid var(--border); border-radius:10px; padding:12px; font-size:11.5px; color:var(--muted);
+    line-height:1.7;
+  }
+  #helpPanel.hidden{display:none;}
+  #helpPanel h3{margin:0 0 6px; font-size:12px; color:var(--accent);}
+  #helpPanel b{color:var(--text);}
+
+  /* ---------- palette ---------- */
+  #palette{
+    background:var(--panel); border-top:1px solid var(--border);
+    padding:8px 12px; display:flex; flex-direction:column; gap:6px;
+    max-height:190px; overflow-y:auto;
+  }
+  .catrow{display:flex; align-items:center; gap:8px;}
+  .catlabel{
+    flex:0 0 74px; font-size:11px; color:var(--muted); font-weight:700; writing-mode:horizontal-tb;
+  }
+  .catitems{display:flex; gap:8px; overflow-x:auto; padding:2px 2px 6px; flex:1;}
+  .catitems::-webkit-scrollbar{height:6px;}
+  .catitems::-webkit-scrollbar-thumb{background:#333a48; border-radius:3px;}
+  .pitem{
+    flex:0 0 auto; width:64px; display:flex; flex-direction:column; align-items:center; gap:3px;
+    cursor:grab; padding:5px; border-radius:8px; border:1px solid transparent;
+  }
+  .pitem:hover{background:var(--panel2); border-color:var(--border);}
+  .pitem canvas{width:48px; height:48px; border-radius:5px; background:#f2f2ef; display:block;}
+  .pitem span{font-size:9.5px; color:var(--muted); text-align:center; line-height:1.2;}
+  .pitem:active{cursor:grabbing;}
+
+  ::-webkit-scrollbar{width:8px; height:8px;}
+  ::-webkit-scrollbar-thumb{background:#2c3242; border-radius:4px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <h1>RCJ Rescue Line <span>フィールドエディタ</span></h1>
+    <button class="btn primary" id="btnFit">全体表示</button>
+    <button class="btn" id="btnGrid">グリッド表示</button>
+    <div class="sep"></div>
+    <div id="placeInfoInline" class="stepper">
+      <span class="label" style="padding-right:2px;">配置向き</span>
+      <button id="rotMinus">↺</button>
+      <span class="val" id="rotVal">0°</span>
+      <button id="rotPlus">↻</button>
+    </div>
+    <div class="stepper">
+      <span class="label" style="padding-right:2px;">配置する高さ</span>
+      <button id="elevMinus">−</button>
+      <span class="val" id="elevVal">0 cm</span>
+      <button id="elevPlus">+</button>
+    </div>
+    <div class="sep"></div>
+    <button class="btn" id="btnSave">保存</button>
+    <button class="btn" id="btnLoad">読込</button>
+    <button class="btn" id="btnExport">JSON書出</button>
+    <button class="btn" id="btnImport">JSON読込</button>
+    <input type="file" id="fileImport" accept="application/json" style="display:none;">
+    <button class="btn danger" id="btnClear">全消去</button>
+    <div class="grow"></div>
+    <span id="stats">タイル:0 / ゾーン:0 / 被災者:0 / ボール:0</span>
+    <button class="btn" id="btnHelp">?</button>
+  </header>
+
+  <main id="workspace">
+    <div id="viewport">
+      <canvas id="mainCanvas"></canvas>
+
+      <div id="cubeWrap">
+        <canvas id="cubeCanvas" width="264" height="264"></canvas>
+        <button class="btn" id="fitBtn">初期視点</button>
+      </div>
+
+      <div id="hint">
+        左ドラッグ: 視点回転　右ドラッグ: 平行移動　ホイール: 拡大縮小<br>
+        パレットからドラッグ&ドロップで配置　クリックで選択　R:回転　Delete:削除
+      </div>
+
+      <div id="selPanel" class="hidden"></div>
+
+      <div id="helpPanel" class="hidden">
+        <h3>このツールについて</h3>
+        タイルは <b>30cm×30cm</b> のグリッドに自動でスナップして配置されます。<br>
+        傾斜路は1タイルあたり約12cm上昇する想定で表示しています（実際の角度はルール上25°以内で調整してください）。<br>
+        救助ゾーンは <b>回転ボタン</b> で入口/出口の向きを変更できます。<br>
+        被災者エリア（緑/赤）はセル内のドロップ位置に応じて四隅のいずれかに自動配置されます。<br>
+        データはブラウザ内に自動保存されます（このツール利用者のみ閲覧可）。
+      </div>
+    </div>
+  </main>
+
+  <footer id="palette"></footer>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+/* =========================================================================
+   Constants
+   ========================================================================= */
+const TILE = 30;          // cm, official tile size
+const RAMP_RISE = 12;      // cm rise per ramp tile (visual approximation, <25deg)
+const SLAB_H = 0.9;        // cm, normal tile thickness
+const BUMP_H = 1.6;        // cm, speed bump tile thickness
+const OBST_H = 18, OBST_W = 15;
+const WALL_H = 10, WALL_TH = 1.6;
+const VWALL_H = 6;
+const TAPE_W = 6, TAPE_L = 25;
+const BALL_R = 2.25;
+const TEX = 256;
+
+/* =========================================================================
+   Palette definitions
+   ========================================================================= */
+const PALETTE = [
+  { cat:'ライン', items:[
+    { kind:'tile', type:'straight', label:'直線' },
+    { kind:'tile', type:'curve',    label:'カーブ' },
+    { kind:'tile', type:'t',        marker:false, label:'T字路(直進)' },
+    { kind:'tile', type:'t',        marker:true,  label:'T字路(分岐)' },
+    { kind:'tile', type:'cross',    marker:false, label:'十字路(直進)' },
+    { kind:'tile', type:'cross',    marker:true,  label:'十字路(分岐)' },
+    { kind:'tile', type:'deadend',  label:'行き止まり' },
+    { kind:'tile', type:'gap',      label:'ギャップ' },
+    { kind:'tile', type:'start',    label:'スタート' },
+    { kind:'tile', type:'goal',     label:'ゴール' },
+    { kind:'tile', type:'blank',    label:'空白タイル' },
+    { kind:'flag', flag:'checkpoint', label:'チェックポイント' },
+  ]},
+  { cat:'障害/傾斜', items:[
+    { kind:'flag', flag:'bump',   label:'スピードバンプ' },
+    { kind:'flag', flag:'debris', label:'瓦礫' },
+    { kind:'tile', type:'obstacle', label:'障害物' },
+    { kind:'tile', type:'ramp',     label:'傾斜路' },
+    { kind:'tile', type:'seesaw',   label:'シーソー' },
+  ]},
+  { cat:'救助ゾーン', items:[
+    { kind:'zone',   label:'救助ゾーン' },
+    { kind:'victim', color:'green', label:'生存者エリア' },
+    { kind:'victim', color:'red',   label:'死亡者エリア' },
+    { kind:'ball',   color:'silver', label:'生存者ボール' },
+    { kind:'ball',   color:'black',  label:'死亡者ボール' },
+  ]},
+  { cat:'ツール', items:[
+    { kind:'eraser', label:'消しゴム' },
+  ]},
+];
+
+/* =========================================================================
+   Data model
+   ========================================================================= */
+const tiles = new Map();   // key "gx,gz" -> tileData
+const zones = [];          // {id,x0,z0,w,h,rot,elev,obj3d}
+const victims = [];        // {id,gx,gz,corner,color,obj3d}
+const balls = [];          // {id,x,z,elev,color,obj3d}
+let nextId = 1;
+const cellKey = (gx,gz)=> gx+','+gz;
+
+/* =========================================================================
+   THREE scene setup
+   ========================================================================= */
+const viewportEl = document.getElementById('viewport');
+const mainCanvas = document.getElementById('mainCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas:mainCanvas, antialias:true, alpha:false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x11141a);
+
+const FRUSTUM = 220;
+const camera = new THREE.OrthographicCamera(-1,1,1,-1, 1, 6000);
+scene.add(camera);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x30343f, 0.95));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.65);
+dirLight.position.set(120, 260, 160);
+scene.add(dirLight);
+
+// ground plane (very large, faint) for visual context
+const groundMat = new THREE.MeshBasicMaterial({ color:0x181c24, transparent:true, opacity:0.5 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(20000,20000), groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.position.y = -0.6;
+scene.add(ground);
+
+// layer groups
+const tileLayer = new THREE.Group();   scene.add(tileLayer);
+const zoneLayer = new THREE.Group();   scene.add(zoneLayer);
+const victimLayer = new THREE.Group(); scene.add(victimLayer);
+const ballLayer = new THREE.Group();   scene.add(ballLayer);
+
+// grid lines
+let gridLines = null;
+function rebuildGrid(){
+  if(gridLines){ scene.remove(gridLines); gridLines.geometry.dispose(); gridLines.material.dispose(); }
+  let minX=-5,maxX=5,minZ=-5,maxZ=5;
+  for(const d of tiles.values()){
+    minX=Math.min(minX,d.gx-2); maxX=Math.max(maxX,d.gx+2);
+    minZ=Math.min(minZ,d.gz-2); maxZ=Math.max(maxZ,d.gz+2);
+  }
+  for(const z of zones){
+    const c = zoneCells(z);
+    minX=Math.min(minX,c.gx0-2); maxX=Math.max(maxX,c.gx0+c.w+2);
+    minZ=Math.min(minZ,c.gz0-2); maxZ=Math.max(maxZ,c.gz0+c.h+2);
+  }
+  const pts=[];
+  for(let gx=minX; gx<=maxX+1; gx++){
+    const x=(gx-0.5)*TILE;
+    pts.push(x,0,(minZ-0.5)*TILE, x,0,(maxZ+0.5)*TILE);
+  }
+  for(let gz=minZ; gz<=maxZ+1; gz++){
+    const z=(gz-0.5)*TILE;
+    pts.push((minX-0.5)*TILE,0,z, (maxX+0.5)*TILE,0,z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts,3));
+  const mat = new THREE.LineBasicMaterial({ color:0x2a3040, transparent:true, opacity:0.8 });
+  gridLines = new THREE.LineSegments(geo, mat);
+  gridLines.visible = gridVisible;
+  scene.add(gridLines);
+}
+let gridVisible = true;
+
+/* =========================================================================
+   Camera orbit state (shared with ViewCube)
+   ========================================================================= */
+const camState = { az:35, pol:55, radius:600, target:new THREE.Vector3(0,0,0), zoom:1 };
+
+function upVectorFor(polDeg){
+  if(polDeg < 8 || polDeg > 172) return new THREE.Vector3(0,0,-1);
+  return new THREE.Vector3(0,1,0);
+}
+function sphericalPos(azDeg,polDeg,r){
+  const az=azDeg*Math.PI/180, pol=polDeg*Math.PI/180;
+  return new THREE.Vector3(
+    r*Math.sin(pol)*Math.sin(az),
+    r*Math.cos(pol),
+    r*Math.sin(pol)*Math.cos(az)
+  );
+}
+function updateCamera(){
+  const aspect = viewportEl.clientWidth / Math.max(1,viewportEl.clientHeight);
+  const h = FRUSTUM / camState.zoom;
+  camera.left = -h*aspect; camera.right = h*aspect;
+  camera.top = h; camera.bottom = -h;
+  camera.near = 1; camera.far = 6000;
+  const pos = sphericalPos(camState.az, camState.pol, camState.radius).add(camState.target);
+  camera.position.copy(pos);
+  camera.up.copy(upVectorFor(camState.pol));
+  camera.lookAt(camState.target);
+  camera.updateProjectionMatrix();
+}
+
+function resizeRenderer(){
+  const w = viewportEl.clientWidth, h = viewportEl.clientHeight;
+  renderer.setSize(w,h,false);
+  updateCamera();
+}
+window.addEventListener('resize', resizeRenderer);
+
+/* =========================================================================
+   Texture generation (shared by 3D tiles and palette icons)
+   ========================================================================= */
+function drawBaseTexture(ctx, S, type, marker){
+  const s = S/TILE;
+  ctx.clearRect(0,0,S,S);
+  ctx.fillStyle = '#f4f4f0';
+  ctx.fillRect(0,0,S,S);
+  ctx.strokeStyle = '#14161c';
+  ctx.lineCap = 'butt';
+  ctx.lineWidth = 1.7*s;
+  const mid = S/2;
+
+  function vFull(){ ctx.beginPath(); ctx.moveTo(mid,0); ctx.lineTo(mid,S); ctx.stroke(); }
+  function vHalf(top){ ctx.beginPath(); if(top){ctx.moveTo(mid,0); ctx.lineTo(mid,mid);} else {ctx.moveTo(mid,mid); ctx.lineTo(mid,S);} ctx.stroke(); }
+  function hHalf(left){ ctx.beginPath(); if(left){ctx.moveTo(0,mid); ctx.lineTo(mid,mid);} else {ctx.moveTo(mid,mid); ctx.lineTo(S,mid);} ctx.stroke(); }
+  function greenSq(cx,cy){ const g=2.6*s; ctx.fillStyle='#20b562'; ctx.fillRect(cx-g/2,cy-g/2,g,g); }
+
+  switch(type){
+    case 'straight': vFull(); break;
+    case 'gap': {
+      const gap = 6.5*s;
+      ctx.beginPath(); ctx.moveTo(mid,0); ctx.lineTo(mid,mid-gap); ctx.moveTo(mid,mid+gap); ctx.lineTo(mid,S); ctx.stroke();
+      break;
+    }
+    case 'curve':
+      ctx.beginPath(); ctx.arc(S,S,mid,Math.PI,1.5*Math.PI); ctx.stroke();
+      break;
+    case 't':
+      vFull(); hHalf(false);
+      if(marker) greenSq(mid+S*0.24, mid-S*0.14);
+      break;
+    case 'cross':
+      vFull(); ctx.beginPath(); ctx.moveTo(0,mid); ctx.lineTo(S,mid); ctx.stroke();
+      if(marker) greenSq(mid+S*0.24, mid-S*0.14);
+      break;
+    case 'deadend':
+      vHalf(true);
+      greenSq(mid-S*0.14, mid+S*0.05);
+      greenSq(mid+S*0.14, mid+S*0.05);
+      break;
+    case 'start':
+      vFull();
+      ctx.fillStyle='#2f6fed';
+      ctx.beginPath(); ctx.arc(S*0.2,S*0.2,S*0.13,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#fff'; ctx.font='700 '+(S*0.16)+'px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('S', S*0.2, S*0.215);
+      break;
+    case 'goal': {
+      vHalf(true);
+      ctx.fillStyle='#e23b3b';
+      const rh = 2.6*s;
+      ctx.fillRect(0, mid-rh/2, S, rh);
+      break;
+    }
+    case 'blank': default: break;
+  }
+  ctx.strokeStyle='rgba(0,0,0,.1)'; ctx.lineWidth=1.5; ctx.strokeRect(0.75,0.75,S-1.5,S-1.5);
+}
+
+const texCache = new Map();
+function getTileTexture(type, marker){
+  const key = type+'|'+(marker?1:0);
+  if(texCache.has(key)) return texCache.get(key);
+  const cv = document.createElement('canvas'); cv.width=cv.height=TEX;
+  drawBaseTexture(cv.getContext('2d'), TEX, type==='ramp'||type==='seesaw' ? 'straight' : type, marker);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.needsUpdate = true;
+  texCache.set(key, tex);
+  return tex;
+}
+function plainMat(color){ return new THREE.MeshLambertMaterial({ color: color||0xdadad4 }); }
+
+/* =========================================================================
+   Tile mesh builder
+   ========================================================================= */
+const seesawList = [];
+
+function buildTileMesh(data){
+  const group = new THREE.Group();
+  group.userData = { layer:'tile', key:cellKey(data.gx,data.gz) };
+
+  const tex = getTileTexture(data.type, data.marker);
+  const topMat = new THREE.MeshLambertMaterial({ map:tex });
+  const sideMat = plainMat(0xcfcfc8);
+
+  if(data.type === 'ramp'){
+    const angle = Math.atan2(RAMP_RISE, TILE);
+    const slabLen = TILE/Math.cos(angle);
+    const geo = new THREE.BoxGeometry(TILE, SLAB_H, slabLen);
+    const mats = [sideMat,sideMat, topMat, plainMat(0xb9b9b2), sideMat,sideMat];
+    const slab = new THREE.Mesh(geo, mats);
+    slab.rotation.x = angle;
+    slab.position.y = RAMP_RISE/2 + SLAB_H*0.3;
+    group.add(slab);
+  } else if(data.type === 'seesaw'){
+    const pivot = new THREE.Group();
+    const geo = new THREE.BoxGeometry(TILE, SLAB_H, TILE);
+    const mats = [sideMat,sideMat, topMat, plainMat(0xb9b9b2), sideMat,sideMat];
+    const slab = new THREE.Mesh(geo, mats);
+    slab.position.y = SLAB_H/2;
+    pivot.add(slab);
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(1,1,TILE+1,10), plainMat(0x555b68));
+    hinge.rotation.z = Math.PI/2;
+    hinge.position.y = SLAB_H*0.4;
+    pivot.add(hinge);
+    pivot.userData.seesaw = true;
+    pivot.userData.phase = Math.random()*10;
+    seesawList.push(pivot);
+    group.add(pivot);
+  } else {
+    const h = data.hasBump ? BUMP_H : SLAB_H;
+    const geo = new THREE.BoxGeometry(TILE, h, TILE);
+    const mats = [sideMat,sideMat, topMat, plainMat(0xb9b9b2), sideMat,sideMat];
+    const slab = new THREE.Mesh(geo, mats);
+    slab.position.y = h/2;
+    group.add(slab);
+
+    if(data.type === 'obstacle'){
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(OBST_W, OBST_H, OBST_W),
+        new THREE.MeshStandardMaterial({ color:0x8a7460, roughness:0.9 })
+      );
+      box.position.y = h + OBST_H/2;
+      group.add(box);
+    }
+    if(data.hasDebris){
+      const dmat = new THREE.MeshStandardMaterial({ color:0xa9895f, roughness:1 });
+      const offsets = [[-8,-6,20],[6,-3,-30],[-3,7,80],[9,9,-70],[0,-9,140],[-10,3,-150]];
+      offsets.forEach(([ox,oz,rotd])=>{
+        const twig = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.5,5), dmat);
+        twig.position.set(ox, h+0.35, oz);
+        twig.rotation.y = rotd*Math.PI/180;
+        group.add(twig);
+      });
+    }
+    if(data.hasCheckpoint){
+      const ring = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2,3.2,0.5,28),
+        new THREE.MeshStandardMaterial({ color:0xf5a524, emissive:0x552e00, emissiveIntensity:0.3 })
+      );
+      ring.position.y = h + 0.35;
+      group.add(ring);
+    }
+    if(data.hasBump){
+      const hatch = document.createElement('canvas'); hatch.width=hatch.height=64;
+      const hc = hatch.getContext('2d');
+      hc.clearRect(0,0,64,64);
+      hc.strokeStyle='rgba(20,20,20,0.35)'; hc.lineWidth=4;
+      for(let i=-64;i<64;i+=12){ hc.beginPath(); hc.moveTo(i,64); hc.lineTo(i+64,0); hc.stroke(); }
+      const htex = new THREE.CanvasTexture(hatch);
+      const overlay = new THREE.Mesh(new THREE.PlaneGeometry(TILE,TILE), new THREE.MeshBasicMaterial({ map:htex, transparent:true }));
+      overlay.rotation.x = -Math.PI/2;
+      overlay.position.y = h + 0.05;
+      group.add(overlay);
+    }
+  }
+
+  group.rotation.y = data.rot*Math.PI/180;
+  group.position.set(data.gx*TILE, data.elev, data.gz*TILE);
+  return group;
+}
+
+function refreshTileMesh(data){
+  if(data.obj3d){ tileLayer.remove(data.obj3d); disposeObj(data.obj3d); }
+  data.obj3d = buildTileMesh(data);
+  tileLayer.add(data.obj3d);
+}
+function disposeObj(obj){
+  obj.traverse(o=>{
+    if(o.geometry) o.geometry.dispose();
+    if(o.material){
+      if(Array.isArray(o.material)) o.material.forEach(m=>{ if(m.map) m.map.dispose(); m.dispose(); });
+      else { if(o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    }
+  });
+  const idx = seesawList.indexOf(obj); // in case group itself was pivot (not typical)
+  if(idx>=0) seesawList.splice(idx,1);
+  obj.traverse(o=>{ const i=seesawList.indexOf(o); if(i>=0) seesawList.splice(i,1); });
+}
+
+function placeTile(gx,gz,type,rot,elev,opts){
+  opts = opts||{};
+  const k = cellKey(gx,gz);
+  let data = tiles.get(k);
+  if(!data){ data = { gx,gz, type, rot, elev, marker:!!opts.marker, hasCheckpoint:false, hasBump:false, hasDebris:false }; tiles.set(k,data); }
+  else { data.type=type; data.rot=rot; data.elev=elev; data.marker=!!opts.marker; }
+  refreshTileMesh(data);
+  afterChange();
+  return data;
+}
+function setFlag(gx,gz,flag){
+  const k = cellKey(gx,gz);
+  let data = tiles.get(k);
+  if(!data){ data = { gx,gz, type:'blank', rot:0, elev:placeElevation, marker:false, hasCheckpoint:false, hasBump:false, hasDebris:false }; tiles.set(k,data); }
+  if(flag==='checkpoint') data.hasCheckpoint = !data.hasCheckpoint;
+  if(flag==='bump') data.hasBump = !data.hasBump;
+  if(flag==='debris') data.hasDebris = !data.hasDebris;
+  refreshTileMesh(data);
+  afterChange();
+}
+function removeTile(gx,gz){
+  const k = cellKey(gx,gz);
+  const data = tiles.get(k);
+  if(!data) return;
+  tileLayer.remove(data.obj3d); disposeObj(data.obj3d);
+  tiles.delete(k);
+  afterChange();
+}
+
+/* =========================================================================
+   Evacuation zone
+   ========================================================================= */
+function zoneCells(z){
+  const w = (z.rot%180===0) ? 4 : 3;
+  const h = (z.rot%180===0) ? 3 : 4;
+  return { gx0:z.gx0, gz0:z.gz0, w, h };
+}
+function zoneSide(rot, base){
+  const order = ['N','E','S','W'];
+  const i = order.indexOf(base);
+  const steps = Math.round(rot/90)%4;
+  return order[(i+steps)%4];
+}
+function buildZoneMesh(z){
+  const group = new THREE.Group();
+  group.userData = { layer:'zone', id:z.id };
+  const c = zoneCells(z);
+  const width = c.w*TILE, depth = c.h*TILE;
+  const x0 = (c.gx0-0.5)*TILE, z0 = (c.gz0-0.5)*TILE;
+  const cx = x0+width/2, cz = z0+depth/2;
+
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(width,0.4,depth), plainMat(0xf1f1ec));
+  floor.position.set(cx, 0.2, cz);
+  group.add(floor);
+
+  const entranceSide = zoneSide(z.rot,'N');
+  const exitSide = zoneSide(z.rot,'S');
+
+  function wallSeg(cxw,czw,len,vertical,color){
+    const geo = vertical ? new THREE.BoxGeometry(WALL_TH,WALL_H,len) : new THREE.BoxGeometry(len,WALL_H,WALL_TH);
+    const m = new THREE.Mesh(geo, plainMat(color||0xf5f5f2));
+    m.position.set(cxw, WALL_H/2, czw);
+    group.add(m);
+  }
+  function buildSide(side){
+    const gapCenter = TILE;
+    if(side==='N' || side==='S'){
+      const zc = side==='N' ? z0 : z0+depth;
+      const isOpen = (entranceSide===side || exitSide===side);
+      if(!isOpen){ wallSeg(cx, zc, width, false); return; }
+      const segLen = (width-gapCenter)/2;
+      wallSeg(x0+segLen/2, zc, segLen, false);
+      wallSeg(x0+width-segLen/2, zc, segLen, false);
+      const tapeColor = (entranceSide===side) ? 0xc9cdd3 : 0x14161c;
+      const tape = new THREE.Mesh(new THREE.BoxGeometry(TAPE_W, 0.3, TAPE_L), new THREE.MeshStandardMaterial({ color:tapeColor, metalness:tapeColor===0xc9cdd3?0.6:0, roughness:0.4 }));
+      tape.position.set(cx, 0.45, zc + (side==='N'? TAPE_L/2 : -TAPE_L/2));
+      group.add(tape);
+    } else {
+      const xc = side==='W' ? x0 : x0+width;
+      const isOpen = (entranceSide===side || exitSide===side);
+      if(!isOpen){ wallSeg(xc, cz, depth, true); return; }
+      const segLen = (depth-gapCenter)/2;
+      wallSeg(xc, z0+segLen/2, segLen, true);
+      wallSeg(xc, z0+depth-segLen/2, segLen, true);
+      const tapeColor = (entranceSide===side) ? 0xc9cdd3 : 0x14161c;
+      const tape = new THREE.Mesh(new THREE.BoxGeometry(TAPE_L, 0.3, TAPE_W), new THREE.MeshStandardMaterial({ color:tapeColor, metalness:tapeColor===0xc9cdd3?0.6:0, roughness:0.4 }));
+      tape.position.set(xc + (side==='W'? TAPE_L/2 : -TAPE_L/2), 0.45, cz);
+      group.add(tape);
+    }
+  }
+  ['N','S','E','W'].forEach(buildSide);
+
+  group.position.y = z.elev;
+  return group;
+}
+function refreshZoneMesh(z){
+  if(z.obj3d){ zoneLayer.remove(z.obj3d); disposeObj(z.obj3d); }
+  z.obj3d = buildZoneMesh(z);
+  zoneLayer.add(z.obj3d);
+}
+function addZone(gx0,gz0,rot,elev){
+  const z = { id:nextId++, gx0, gz0, rot, elev };
+  zones.push(z);
+  refreshZoneMesh(z);
+  afterChange();
+  return z;
+}
+function removeZone(id){
+  const idx = zones.findIndex(z=>z.id===id);
+  if(idx<0) return;
+  const z = zones[idx];
+  zoneLayer.remove(z.obj3d); disposeObj(z.obj3d);
+  zones.splice(idx,1);
+  afterChange();
+}
+
+/* =========================================================================
+   Victim corner areas
+   ========================================================================= */
+const CORNER_OFFSETS = {
+  NE:{x:1,z:-1}, SE:{x:1,z:1}, SW:{x:-1,z:1}, NW:{x:-1,z:-1}
+};
+function buildVictimMesh(v){
+  // Right triangle with two 30cm legs along the cell's outer edges, right angle
+  // at the chosen corner, hypotenuse (open / hollow side) on the inner diagonal.
+  const group = new THREE.Group();
+  group.userData = { layer:'victim', id:v.id };
+  const half = TILE/2;
+  const o = CORNER_OFFSETS[v.corner];
+  const p0 = new THREE.Vector3(o.x*half, 0.5, o.z*half);   // the corner (right angle)
+  const p1 = new THREE.Vector3(o.x*half, 0.5, -o.z*half);  // neighbor corner along x-fixed edge
+  const p2 = new THREE.Vector3(-o.x*half, 0.5, o.z*half);  // neighbor corner along z-fixed edge
+
+  const geo = new THREE.BufferGeometry();
+  const verts = new Float32Array([
+    p0.x,p0.y,p0.z,
+    p1.x,p1.y,p1.z,
+    p2.x,p2.y,p2.z,
+  ]);
+  geo.setAttribute('position', new THREE.BufferAttribute(verts,3));
+  geo.computeVertexNormals();
+  const color = v.color==='green' ? 0x22c55e : 0xef4444;
+  const mat = new THREE.MeshLambertMaterial({ color, side:THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geo, mat);
+  group.add(mesh);
+
+  const wmat = plainMat(0xe9e9e4);
+  // wall along p0-p1 (fixed x, spans full tile edge in z)
+  const wall1 = new THREE.Mesh(new THREE.BoxGeometry(WALL_TH, VWALL_H, TILE+WALL_TH), wmat);
+  wall1.position.set(p0.x, VWALL_H/2, (p0.z+p1.z)/2);
+  group.add(wall1);
+  // wall along p0-p2 (fixed z, spans full tile edge in x)
+  const wall2 = new THREE.Mesh(new THREE.BoxGeometry(TILE+WALL_TH, VWALL_H, WALL_TH), wmat);
+  wall2.position.set((p0.x+p2.x)/2, VWALL_H/2, p0.z);
+  group.add(wall2);
+
+  group.position.set(v.gx*TILE, v.elev, v.gz*TILE);
+  return group;
+}
+function refreshVictimMesh(v){
+  if(v.obj3d){ victimLayer.remove(v.obj3d); disposeObj(v.obj3d); }
+  v.obj3d = buildVictimMesh(v);
+  victimLayer.add(v.obj3d);
+}
+function addVictim(gx,gz,corner,color,elev){
+  const v = { id:nextId++, gx,gz,corner,color, elev };
+  victims.push(v);
+  refreshVictimMesh(v);
+  afterChange();
+  return v;
+}
+function removeVictim(id){
+  const idx = victims.findIndex(v=>v.id===id);
+  if(idx<0) return;
+  const v = victims[idx];
+  victimLayer.remove(v.obj3d); disposeObj(v.obj3d);
+  victims.splice(idx,1);
+  afterChange();
+}
+
+/* =========================================================================
+   Victim balls
+   ========================================================================= */
+function buildBallMesh(b){
+  const isSilver = b.color==='silver';
+  const mat = new THREE.MeshStandardMaterial({
+    color: isSilver? 0xd7dade : 0x1c1e22,
+    metalness: isSilver? 0.85: 0.1,
+    roughness: isSilver? 0.25: 0.55
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R,20,16), mat);
+  mesh.userData = { layer:'ball', id:b.id };
+  mesh.position.set(b.x, b.elev, b.z);
+  return mesh;
+}
+function addBall(x,z,elev,color){
+  const b = { id:nextId++, x,z,elev,color };
+  balls.push(b);
+  b.obj3d = buildBallMesh(b);
+  ballLayer.add(b.obj3d);
+  afterChange();
+  return b;
+}
+function removeBall(id){
+  const idx = balls.findIndex(b=>b.id===id);
+  if(idx<0) return;
+  const b = balls[idx];
+  ballLayer.remove(b.obj3d); disposeObj(b.obj3d);
+  balls.splice(idx,1);
+  afterChange();
+}
+
+/* =========================================================================
+   Selection
+   ========================================================================= */
+let selected = null; // {layer,id or key}
+let highlightBox = null;
+
+function findTileByKey(k){ return tiles.get(k); }
+function findZoneById(id){ return zones.find(z=>z.id===id); }
+function findVictimById(id){ return victims.find(v=>v.id===id); }
+function findBallById(id){ return balls.find(b=>b.id===id); }
+
+function setHighlight(obj){
+  if(highlightBox){ scene.remove(highlightBox); highlightBox.geometry.dispose(); highlightBox.material.dispose(); highlightBox=null; }
+  if(!obj) return;
+  const box = new THREE.BoxHelper(obj, 0xffb454);
+  scene.add(box);
+  highlightBox = box;
+}
+
+function selectFromIntersection(hit){
+  let obj = hit.object;
+  while(obj && !obj.userData.layer) obj = obj.parent;
+  if(!obj) { deselect(); return; }
+  selected = { layer: obj.userData.layer, key: obj.userData.key, id: obj.userData.id, obj3d: obj };
+  setHighlight(obj);
+  renderSelPanel();
+}
+function deselect(){
+  selected = null;
+  setHighlight(null);
+  renderSelPanel();
+}
+function deleteSelected(){
+  if(!selected) return;
+  if(selected.layer==='tile') removeTile(...selected.key.split(',').map(Number));
+  else if(selected.layer==='zone') removeZone(selected.id);
+  else if(selected.layer==='victim') removeVictim(selected.id);
+  else if(selected.layer==='ball') removeBall(selected.id);
+  deselect();
+}
+function rotateSelected(){
+  if(!selected) return;
+  if(selected.layer==='tile'){
+    const d = findTileByKey(selected.key);
+    if(!d) return;
+    d.rot = (d.rot+90)%360;
+    refreshTileMesh(d);
+    selected.obj3d = d.obj3d; setHighlight(d.obj3d);
+  } else if(selected.layer==='zone'){
+    const z = findZoneById(selected.id);
+    if(!z) return;
+    z.rot = (z.rot+90)%360;
+    refreshZoneMesh(z);
+    selected.obj3d = z.obj3d; setHighlight(z.obj3d);
+    rebuildGrid();
+  }
+  afterChange();
+}
+function nudgeElevSelected(delta){
+  if(!selected) return;
+  if(selected.layer==='tile'){
+    const d = findTileByKey(selected.key);
+    d.elev = Math.max(0, d.elev+delta);
+    refreshTileMesh(d);
+    selected.obj3d = d.obj3d; setHighlight(d.obj3d);
+  } else if(selected.layer==='zone'){
+    const z = findZoneById(selected.id);
+    z.elev = Math.max(0, z.elev+delta);
+    refreshZoneMesh(z);
+    selected.obj3d = z.obj3d; setHighlight(z.obj3d);
+  }
+  afterChange();
+}
+
+function renderSelPanel(){
+  const panel = document.getElementById('selPanel');
+  if(!selected){ panel.classList.add('hidden'); panel.innerHTML=''; return; }
+  panel.classList.remove('hidden');
+  let html = '';
+  if(selected.layer==='tile'){
+    const d = findTileByKey(selected.key);
+    if(!d){ panel.classList.add('hidden'); return; }
+    html += '<h3>タイル: '+tileLabel(d.type)+'</h3>';
+    html += '<div class="row"><button class="btn" data-act="rotate">回転 (R)</button><button class="btn" data-act="elevUp">高さ+3</button><button class="btn" data-act="elevDown">高さ-3</button></div>';
+    if(d.type==='t' || d.type==='cross'){
+      html += '<label><input type="checkbox" id="chkMarker" '+(d.marker?'checked':'')+'> 分岐マーカーあり</label>';
+    }
+    if(d.type!=='ramp' && d.type!=='seesaw'){
+      html += '<label><input type="checkbox" id="chkCP" '+(d.hasCheckpoint?'checked':'')+'> チェックポイント</label>';
+      html += '<label><input type="checkbox" id="chkBump" '+(d.hasBump?'checked':'')+'> スピードバンプ</label>';
+      html += '<label><input type="checkbox" id="chkDebris" '+(d.hasDebris?'checked':'')+'> 瓦礫</label>';
+    }
+    html += '<div class="row" style="margin-top:6px;"><button class="btn danger" data-act="delete">削除 (Del)</button></div>';
+  } else if(selected.layer==='zone'){
+    const z = findZoneById(selected.id);
+    if(!z){ panel.classList.add('hidden'); return; }
+    html += '<h3>救助ゾーン</h3>';
+    html += '<div class="row"><button class="btn" data-act="rotate">向き回転</button></div>';
+    html += '<div class="row"><button class="btn danger" data-act="delete">削除 (Del)</button></div>';
+  } else if(selected.layer==='victim'){
+    const v = findVictimById(selected.id);
+    if(!v){ panel.classList.add('hidden'); return; }
+    html += '<h3>'+(v.color==='green'?'生存者エリア':'死亡者エリア')+'</h3>';
+    html += '<div class="row"><button class="btn danger" data-act="delete">削除 (Del)</button></div>';
+  } else if(selected.layer==='ball'){
+    const b = findBallById(selected.id);
+    if(!b){ panel.classList.add('hidden'); return; }
+    html += '<h3>'+(b.color==='silver'?'生存者ボール':'死亡者ボール')+'</h3>';
+    html += '<div class="row"><button class="btn danger" data-act="delete">削除 (Del)</button></div>';
+  }
+  panel.innerHTML = html;
+  panel.querySelectorAll('button[data-act]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const act = btn.dataset.act;
+      if(act==='rotate') rotateSelected();
+      else if(act==='elevUp') nudgeElevSelected(3);
+      else if(act==='elevDown') nudgeElevSelected(-3);
+      else if(act==='delete') deleteSelected();
+    });
+  });
+  const chkM = panel.querySelector('#chkMarker');
+  if(chkM) chkM.addEventListener('change', ()=>{
+    const d = findTileByKey(selected.key); d.marker = chkM.checked; refreshTileMesh(d); selected.obj3d=d.obj3d; setHighlight(d.obj3d); afterChange();
+  });
+  const chkCP = panel.querySelector('#chkCP');
+  if(chkCP) chkCP.addEventListener('change', ()=>{ setFlag(...selected.key.split(',').map(Number), 'checkpoint'); selected.obj3d = findTileByKey(selected.key).obj3d; setHighlight(selected.obj3d); });
+  const chkBump = panel.querySelector('#chkBump');
+  if(chkBump) chkBump.addEventListener('change', ()=>{ setFlag(...selected.key.split(',').map(Number), 'bump'); selected.obj3d = findTileByKey(selected.key).obj3d; setHighlight(selected.obj3d); });
+  const chkDebris = panel.querySelector('#chkDebris');
+  if(chkDebris) chkDebris.addEventListener('change', ()=>{ setFlag(...selected.key.split(',').map(Number), 'debris'); selected.obj3d = findTileByKey(selected.key).obj3d; setHighlight(selected.obj3d); });
+}
+function tileLabel(t){
+  const map = { straight:'直線', curve:'カーブ', t:'T字路', cross:'十字路', deadend:'行き止まり', gap:'ギャップ',
+    start:'スタート', goal:'ゴール', blank:'空白', obstacle:'障害物', ramp:'傾斜路', seesaw:'シーソー' };
+  return map[t]||t;
+}
+
+/* =========================================================================
+   Pointer interaction: orbit / pan / select
+   ========================================================================= */
+let pointerDown=false, moved=false, lastX=0, lastY=0, downX=0, downY=0, panMode=false;
+
+mainCanvas.addEventListener('contextmenu', e=>e.preventDefault());
+
+mainCanvas.addEventListener('pointerdown', e=>{
+  pointerDown=true; moved=false;
+  lastX=downX=e.clientX; lastY=downY=e.clientY;
+  panMode = (e.button===2) || e.shiftKey;
+  mainCanvas.setPointerCapture(e.pointerId);
+  mainCanvas.classList.toggle('panning', panMode);
+});
+mainCanvas.addEventListener('pointermove', e=>{
+  if(!pointerDown) return;
+  const dx = e.clientX-lastX, dy = e.clientY-lastY;
+  if(Math.abs(e.clientX-downX)+Math.abs(e.clientY-downY) > 4) moved=true;
+  if(panMode){
+    const azRad = camState.az*Math.PI/180;
+    const right = new THREE.Vector3(Math.cos(azRad),0,-Math.sin(azRad));
+    const fwdFlat = new THREE.Vector3(Math.sin(azRad),0,Math.cos(azRad));
+    const scale = (FRUSTUM/camState.zoom) / (viewportEl.clientHeight/2) ;
+    camState.target.addScaledVector(right, -dx*scale);
+    camState.target.addScaledVector(fwdFlat, dy*scale);
+  } else {
+    camState.az -= dx*0.4;
+    camState.pol = Math.min(178, Math.max(2, camState.pol - dy*0.4));
+  }
+  lastX=e.clientX; lastY=e.clientY;
+  updateCamera();
+});
+mainCanvas.addEventListener('pointerup', e=>{
+  pointerDown=false;
+  mainCanvas.classList.remove('panning');
+  if(!moved && !panMode){
+    doRaycastSelect(e.clientX, e.clientY);
+  }
+});
+mainCanvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  const f = e.deltaY>0 ? 0.9 : 1.1111;
+  camState.zoom = Math.min(10, Math.max(0.15, camState.zoom*f));
+  updateCamera();
+}, { passive:false });
+
+const raycaster = new THREE.Raycaster();
+function ndcFromClient(clientX,clientY, canvasEl){
+  const r = canvasEl.getBoundingClientRect();
+  return new THREE.Vector2(
+    ((clientX-r.left)/r.width)*2-1,
+    -((clientY-r.top)/r.height)*2+1
+  );
+}
+function doRaycastSelect(clientX,clientY){
+  const ndc = ndcFromClient(clientX,clientY, mainCanvas);
+  raycaster.setFromCamera(ndc, camera);
+  const objs = [tileLayer, zoneLayer, victimLayer, ballLayer];
+  const hits = raycaster.intersectObjects(objs, true);
+  if(hits.length){ selectFromIntersection(hits[0]); }
+  else { deselect(); }
+}
+
+/* =========================================================================
+   Drag & drop placement
+   ========================================================================= */
+let placeRot = 0;
+let placeElevation = 0;
+const dropPlane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
+let ghostMesh = null;
+
+function ensureGhost(){
+  if(ghostMesh) return ghostMesh;
+  const geo = new THREE.BoxGeometry(TILE,1,TILE);
+  const mat = new THREE.MeshBasicMaterial({ color:0xff8a3d, transparent:true, opacity:0.35 });
+  ghostMesh = new THREE.Mesh(geo,mat);
+  ghostMesh.visible=false;
+  scene.add(ghostMesh);
+  return ghostMesh;
+}
+function raycastGround(clientX,clientY,planeY){
+  const ndc = ndcFromClient(clientX,clientY, mainCanvas);
+  raycaster.setFromCamera(ndc, camera);
+  dropPlane.constant = -planeY;
+  const pt = new THREE.Vector3();
+  const ok = raycaster.ray.intersectPlane(dropPlane, pt);
+  return ok ? pt : null;
+}
+
+mainCanvas.addEventListener('dragover', e=>{
+  e.preventDefault();
+  const pt = raycastGround(e.clientX,e.clientY, placeElevation);
+  if(!pt) return;
+  const gx = Math.round(pt.x/TILE), gz = Math.round(pt.z/TILE);
+  const g = ensureGhost();
+  g.visible = true;
+  g.position.set(gx*TILE, placeElevation+0.5, gz*TILE);
+});
+mainCanvas.addEventListener('dragleave', ()=>{ if(ghostMesh) ghostMesh.visible=false; });
+
+mainCanvas.addEventListener('drop', e=>{
+  e.preventDefault();
+  if(ghostMesh) ghostMesh.visible=false;
+  const raw = e.dataTransfer.getData('application/json');
+  if(!raw) return;
+  const item = JSON.parse(raw);
+  const pt = raycastGround(e.clientX,e.clientY, placeElevation);
+  if(!pt) return;
+  const gx = Math.round(pt.x/TILE), gz = Math.round(pt.z/TILE);
+
+  if(item.kind==='tile'){
+    placeTile(gx,gz,item.type,placeRot,placeElevation,{ marker:item.marker });
+    toast(item.label+' を配置しました');
+  } else if(item.kind==='flag'){
+    setFlag(gx,gz,item.flag);
+    toast(item.label+' を切り替えました');
+  } else if(item.kind==='zone'){
+    const anchorX = Math.round(pt.x/TILE), anchorZ = Math.round(pt.z/TILE);
+    addZone(anchorX, anchorZ, (placeRot%180===90? 90:0), placeElevation);
+    toast('救助ゾーンを配置しました');
+  } else if(item.kind==='victim'){
+    const fx = pt.x - gx*TILE, fz = pt.z - gz*TILE;
+    const corner = fx>=0 ? (fz<0?'NE':'SE') : (fz<0?'NW':'SW');
+    addVictim(gx,gz,corner,item.color,placeElevation);
+    toast((item.color==='green'?'生存者':'死亡者')+'エリアを配置しました');
+  } else if(item.kind==='ball'){
+    const snap = 5;
+    const sx = Math.round(pt.x/snap)*snap, sz = Math.round(pt.z/snap)*snap;
+    addBall(sx,sz,placeElevation+BALL_R,item.color);
+    toast((item.color==='silver'?'生存者':'死亡者')+'ボールを配置しました');
+  } else if(item.kind==='eraser'){
+    eraseAt(gx,gz,pt);
+  }
+});
+
+function eraseAt(gx,gz,pt){
+  const vIdx = victims.findIndex(v=>v.gx===gx && v.gz===gz);
+  if(vIdx>=0){ removeVictim(victims[vIdx].id); toast('被災者エリアを削除しました'); return; }
+  const k = cellKey(gx,gz);
+  if(tiles.has(k)){ removeTile(gx,gz); toast('タイルを削除しました'); return; }
+  for(const z of zones){
+    const c = zoneCells(z);
+    if(gx>=c.gx0 && gx<c.gx0+c.w && gz>=c.gz0 && gz<c.gz0+c.h){ removeZone(z.id); toast('救助ゾーンを削除しました'); return; }
+  }
+  let nearestBall=null, nearestD=1e9;
+  for(const b of balls){
+    const d = Math.hypot(b.x-pt.x, b.z-pt.z);
+    if(d<nearestD){ nearestD=d; nearestBall=b; }
+  }
+  if(nearestBall && nearestD<10){ removeBall(nearestBall.id); toast('ボールを削除しました'); }
+}
+
+/* =========================================================================
+   Palette rendering (drag sources)
+   ========================================================================= */
+function drawPaletteIcon(canvas, item){
+  const ctx = canvas.getContext('2d');
+  const S = canvas.width;
+  if(item.kind==='tile'){
+    drawBaseTexture(ctx, S, ['ramp','seesaw'].includes(item.type)?'straight':item.type, item.marker);
+    if(item.type==='obstacle'){
+      ctx.fillStyle='#8a7460'; ctx.fillRect(S*0.28,S*0.28,S*0.44,S*0.44);
+    }
+    if(item.type==='ramp'){
+      ctx.fillStyle='rgba(79,209,197,0.35)'; ctx.fillRect(0,0,S,S);
+      ctx.fillStyle='#0e6f66'; ctx.font='700 '+(S*0.4)+'px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('▲',S/2,S*0.55);
+    }
+    if(item.type==='seesaw'){
+      ctx.strokeStyle='#555b68'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(S*0.1,S*0.5); ctx.lineTo(S*0.9,S*0.5); ctx.stroke();
+    }
+  } else if(item.kind==='flag'){
+    ctx.fillStyle='#f4f4f0'; ctx.fillRect(0,0,S,S);
+    if(item.flag==='checkpoint'){ ctx.fillStyle='#f5a524'; ctx.beginPath(); ctx.arc(S/2,S/2,S*0.22,0,7); ctx.fill(); }
+    if(item.flag==='bump'){
+      ctx.strokeStyle='rgba(20,20,20,0.4)'; ctx.lineWidth=3;
+      for(let i=-S;i<S;i+=10){ ctx.beginPath(); ctx.moveTo(i,S); ctx.lineTo(i+S,0); ctx.stroke(); }
+    }
+    if(item.flag==='debris'){
+      ctx.strokeStyle='#a9895f'; ctx.lineWidth=3;
+      [[10,10,40,20],[40,40,15,50],[20,45,45,15]].forEach(([x1,y1,x2,y2])=>{ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); });
+    }
+  } else if(item.kind==='zone'){
+    ctx.fillStyle='#f4f4f0'; ctx.fillRect(0,0,S,S);
+    ctx.strokeStyle='#c9cdd3'; ctx.lineWidth=4; ctx.strokeRect(S*0.12,S*0.2,S*0.76,S*0.6);
+    ctx.fillStyle='#c9cdd3'; ctx.fillRect(S*0.4,S*0.16,S*0.2,S*0.06);
+    ctx.fillStyle='#14161c'; ctx.fillRect(S*0.4,S*0.78,S*0.2,S*0.06);
+  } else if(item.kind==='victim'){
+    ctx.fillStyle='#f4f4f0'; ctx.fillRect(0,0,S,S);
+    ctx.fillStyle = item.color==='green' ? '#22c55e':'#ef4444';
+    ctx.beginPath(); ctx.moveTo(S*0.15,S*0.15); ctx.lineTo(S*0.85,S*0.15); ctx.lineTo(S*0.15,S*0.85); ctx.closePath(); ctx.fill();
+  } else if(item.kind==='ball'){
+    ctx.fillStyle='#f4f4f0'; ctx.fillRect(0,0,S,S);
+    const grad = ctx.createRadialGradient(S*0.4,S*0.4,S*0.05,S*0.5,S*0.5,S*0.34);
+    if(item.color==='silver'){ grad.addColorStop(0,'#fff'); grad.addColorStop(1,'#9aa0a8'); }
+    else { grad.addColorStop(0,'#555'); grad.addColorStop(1,'#0c0c0e'); }
+    ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(S/2,S/2,S*0.32,0,7); ctx.fill();
+  } else if(item.kind==='eraser'){
+    ctx.fillStyle='#f4f4f0'; ctx.fillRect(0,0,S,S);
+    ctx.fillStyle='#ef5b5b'; ctx.fillRect(S*0.2,S*0.35,S*0.6,S*0.3);
+    ctx.strokeStyle='#111'; ctx.lineWidth=2; ctx.strokeRect(S*0.2,S*0.35,S*0.6,S*0.3);
+  }
+}
+function buildPalette(){
+  const root = document.getElementById('palette');
+  root.innerHTML='';
+  PALETTE.forEach(group=>{
+    const row = document.createElement('div'); row.className='catrow';
+    const label = document.createElement('div'); label.className='catlabel'; label.textContent=group.cat;
+    const items = document.createElement('div'); items.className='catitems';
+    group.items.forEach(item=>{
+      const el = document.createElement('div'); el.className='pitem'; el.draggable=true;
+      const cv = document.createElement('canvas'); cv.width=cv.height=64;
+      drawPaletteIcon(cv,item);
+      const sp = document.createElement('span'); sp.textContent=item.label;
+      el.appendChild(cv); el.appendChild(sp);
+      el.addEventListener('dragstart', ev=>{
+        ev.dataTransfer.setData('application/json', JSON.stringify(item));
+        ev.dataTransfer.effectAllowed='copy';
+      });
+      items.appendChild(el);
+    });
+    row.appendChild(label); row.appendChild(items);
+    root.appendChild(row);
+  });
+}
+
+/* =========================================================================
+   ViewCube
+   ========================================================================= */
+const cubeCanvas = document.getElementById('cubeCanvas');
+const cubeRenderer = new THREE.WebGLRenderer({ canvas:cubeCanvas, antialias:true, alpha:true });
+cubeRenderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+cubeRenderer.setSize(132,132,false);
+const cubeScene = new THREE.Scene();
+const cubeCamera = new THREE.OrthographicCamera(-70,70,70,-70,1,1000);
+cubeScene.add(new THREE.AmbientLight(0xffffff,1.0));
+const cubeGroup = new THREE.Group();
+cubeScene.add(cubeGroup);
+
+const CUBE = 60, HALF = CUBE/2;
+function faceTexture(label){
+  const cv = document.createElement('canvas'); cv.width=cv.height=128;
+  const c = cv.getContext('2d');
+  c.fillStyle='#232733'; c.fillRect(0,0,128,128);
+  c.strokeStyle='#3a4254'; c.lineWidth=4; c.strokeRect(2,2,124,124);
+  c.fillStyle='#e7e9ee'; c.font='700 40px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+  c.fillText(label,64,68);
+  return new THREE.CanvasTexture(cv);
+}
+const FACES = [
+  { dir:[0,1,0],  label:'上', rx:-Math.PI/2, ry:0 },
+  { dir:[0,-1,0], label:'下', rx: Math.PI/2, ry:0 },
+  { dir:[0,0,1],  label:'前', rx:0, ry:0 },
+  { dir:[0,0,-1], label:'後', rx:0, ry:Math.PI },
+  { dir:[1,0,0],  label:'右', rx:0, ry:Math.PI/2 },
+  { dir:[-1,0,0], label:'左', rx:0, ry:-Math.PI/2 },
+];
+FACES.forEach(f=>{
+  const tex = faceTexture(f.label);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CUBE*0.9,CUBE*0.9), new THREE.MeshBasicMaterial({ map:tex }));
+  mesh.rotation.set(f.rx,f.ry,0);
+  mesh.position.set(f.dir[0]*HALF, f.dir[1]*HALF, f.dir[2]*HALF);
+  mesh.userData.dir = f.dir;
+  cubeGroup.add(mesh);
+});
+for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++) for(let dz=-1;dz<=1;dz++){
+  const cnt = Math.abs(dx)+Math.abs(dy)+Math.abs(dz);
+  if(cnt<2) continue;
+  const size = cnt===2 ? CUBE*0.22 : CUBE*0.20;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size,size,size), new THREE.MeshBasicMaterial({ color:0x2c3140 }));
+  mesh.position.set(dx*HALF, dy*HALF, dz*HALF);
+  mesh.userData.dir = [dx,dy,dz];
+  cubeGroup.add(mesh);
+}
+
+function updateCubeCamera(){
+  const pos = sphericalPos(camState.az, camState.pol, 220);
+  cubeCamera.position.copy(pos);
+  cubeCamera.up.copy(upVectorFor(camState.pol));
+  cubeCamera.lookAt(0,0,0);
+  cubeCamera.updateProjectionMatrix();
+}
+
+let cubeDown=false, cubeMoved=false, cubeLastX=0, cubeLastY=0;
+cubeCanvas.addEventListener('pointerdown', e=>{
+  cubeDown=true; cubeMoved=false; cubeLastX=e.clientX; cubeLastY=e.clientY;
+  cubeCanvas.setPointerCapture(e.pointerId);
+});
+cubeCanvas.addEventListener('pointermove', e=>{
+  if(!cubeDown) return;
+  const dx=e.clientX-cubeLastX, dy=e.clientY-cubeLastY;
+  if(Math.abs(dx)+Math.abs(dy)>3) cubeMoved=true;
+  camState.az -= dx*0.5;
+  camState.pol = Math.min(178, Math.max(2, camState.pol - dy*0.5));
+  cubeLastX=e.clientX; cubeLastY=e.clientY;
+  updateCamera();
+});
+cubeCanvas.addEventListener('pointerup', e=>{
+  cubeDown=false;
+  if(!cubeMoved){
+    const ndc = ndcFromClient(e.clientX,e.clientY, cubeCanvas);
+    raycaster.setFromCamera(ndc, cubeCamera);
+    const hits = raycaster.intersectObjects(cubeGroup.children, false);
+    if(hits.length){
+      const d = hits[0].object.userData.dir;
+      const len = Math.hypot(d[0],d[1],d[2]);
+      const ny = d[1]/len;
+      let pol = Math.acos(Math.min(1,Math.max(-1,ny)))*180/Math.PI;
+      let az = Math.atan2(d[0],d[2])*180/Math.PI;
+      animateCameraTo(az,pol);
+    }
+  }
+});
+
+let camAnim = null;
+function animateCameraTo(az,pol){
+  const startAz = camState.az, startPol = camState.pol;
+  let da = az-startAz;
+  while(da>180) da-=360; while(da<-180) da+=360;
+  const t0 = performance.now();
+  const dur = 380;
+  if(camAnim) cancelAnimationFrame(camAnim);
+  function step(now){
+    const t = Math.min(1,(now-t0)/dur);
+    const e = 1-Math.pow(1-t,3);
+    camState.az = startAz + da*e;
+    camState.pol = startPol + (pol-startPol)*e;
+    updateCamera();
+    if(t<1) camAnim = requestAnimationFrame(step);
+  }
+  camAnim = requestAnimationFrame(step);
+}
+
+document.getElementById('fitBtn').addEventListener('click', ()=>{
+  camState.target.set(0,0,0);
+  animateCameraTo(35,55);
+  camState.zoom = 1;
+});
+
+/* =========================================================================
+   Fit view to content
+   ========================================================================= */
+document.getElementById('btnFit').addEventListener('click', ()=>{
+  let minX=0,maxX=0,minZ=0,maxZ=0, has=false;
+  for(const d of tiles.values()){ minX=Math.min(minX,d.gx); maxX=Math.max(maxX,d.gx); minZ=Math.min(minZ,d.gz); maxZ=Math.max(maxZ,d.gz); has=true; }
+  for(const z of zones){ const c=zoneCells(z); minX=Math.min(minX,c.gx0); maxX=Math.max(maxX,c.gx0+c.w); minZ=Math.min(minZ,c.gz0); maxZ=Math.max(maxZ,c.gz0+c.h); has=true; }
+  if(!has){ camState.target.set(0,0,0); camState.zoom=1; updateCamera(); return; }
+  const cx = (minX+maxX)/2*TILE, cz=(minZ+maxZ)/2*TILE;
+  camState.target.set(cx,0,cz);
+  const extent = Math.max(6, (maxX-minX+3)*TILE/2, (maxZ-minZ+3)*TILE/2);
+  camState.zoom = Math.min(6, FRUSTUM/extent);
+  updateCamera();
+});
+
+/* =========================================================================
+   Toolbar wiring
+   ========================================================================= */
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h = setTimeout(()=>t.classList.remove('show'), 1600);
+}
+function updateStats(){
+  document.getElementById('stats').textContent =
+    'タイル:'+tiles.size+' / ゾーン:'+zones.length+' / 被災者:'+victims.length+' / ボール:'+balls.length;
+}
+function afterChange(){
+  rebuildGrid();
+  updateStats();
+  scheduleAutosave();
+}
+
+document.getElementById('rotMinus').addEventListener('click', ()=>{ placeRot=(placeRot+270)%360; document.getElementById('rotVal').textContent=placeRot+'°'; });
+document.getElementById('rotPlus').addEventListener('click', ()=>{ placeRot=(placeRot+90)%360; document.getElementById('rotVal').textContent=placeRot+'°'; });
+document.getElementById('elevMinus').addEventListener('click', ()=>{ placeElevation=Math.max(0,placeElevation-RAMP_RISE); document.getElementById('elevVal').textContent=placeElevation+' cm'; });
+document.getElementById('elevPlus').addEventListener('click', ()=>{ placeElevation+=RAMP_RISE; document.getElementById('elevVal').textContent=placeElevation+' cm'; });
+
+document.getElementById('btnGrid').addEventListener('click', (e)=>{
+  gridVisible = !gridVisible;
+  if(gridLines) gridLines.visible = gridVisible;
+  e.target.classList.toggle('on', gridVisible);
+});
+document.getElementById('btnGrid').classList.add('on');
+
+document.getElementById('btnHelp').addEventListener('click', ()=>{
+  document.getElementById('helpPanel').classList.toggle('hidden');
+});
+
+document.getElementById('btnClear').addEventListener('click', ()=>{
+  if(!confirm('フィールドをすべて削除します。よろしいですか？')) return;
+  [...tiles.keys()].forEach(k=>{ const [gx,gz]=k.split(',').map(Number); removeTile(gx,gz); });
+  [...zones].forEach(z=>removeZone(z.id));
+  [...victims].forEach(v=>removeVictim(v.id));
+  [...balls].forEach(b=>removeBall(b.id));
+  deselect();
+  toast('フィールドを初期化しました');
+});
+
+document.getElementById('btnExport').addEventListener('click', ()=>{
+  const data = serialize();
+  const blob = new Blob([JSON.stringify(data,null,2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'rcj-rescueline-field.json';
+  a.click();
+  toast('JSONを書き出しました');
+});
+document.getElementById('btnImport').addEventListener('click', ()=> document.getElementById('fileImport').click());
+document.getElementById('fileImport').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try{ const data = JSON.parse(reader.result); loadFromData(data); toast('JSONを読み込みました'); }
+    catch(err){ toast('読み込みに失敗しました'); }
+  };
+  reader.readAsText(file);
+  e.target.value='';
+});
+
+document.getElementById('btnSave').addEventListener('click', ()=> saveToStorage(true));
+document.getElementById('btnLoad').addEventListener('click', ()=> loadFromStorage(true));
+
+/* =========================================================================
+   Serialize / persistence (window.storage, personal scope)
+   ========================================================================= */
+function serialize(){
+  return {
+    version:1,
+    tiles: [...tiles.values()].map(d=>({ gx:d.gx, gz:d.gz, type:d.type, rot:d.rot, elev:d.elev, marker:d.marker, hasCheckpoint:d.hasCheckpoint, hasBump:d.hasBump, hasDebris:d.hasDebris })),
+    zones: zones.map(z=>({ gx0:z.gx0, gz0:z.gz0, rot:z.rot, elev:z.elev })),
+    victims: victims.map(v=>({ gx:v.gx, gz:v.gz, corner:v.corner, color:v.color, elev:v.elev })),
+    balls: balls.map(b=>({ x:b.x, z:b.z, elev:b.elev, color:b.color })),
+  };
+}
+function loadFromData(data){
+  [...tiles.keys()].forEach(k=>{ const [gx,gz]=k.split(',').map(Number); removeTile(gx,gz); });
+  [...zones].forEach(z=>removeZone(z.id));
+  [...victims].forEach(v=>removeVictim(v.id));
+  [...balls].forEach(b=>removeBall(b.id));
+  (data.tiles||[]).forEach(d=> placeTile(d.gx,d.gz,d.type,d.rot||0,d.elev||0,{marker:d.marker}));
+  (data.tiles||[]).forEach(d=>{
+    const t = findTileByKey(cellKey(d.gx,d.gz));
+    if(t){ t.hasCheckpoint=!!d.hasCheckpoint; t.hasBump=!!d.hasBump; t.hasDebris=!!d.hasDebris; refreshTileMesh(t); }
+  });
+  (data.zones||[]).forEach(z=> addZone(z.gx0,z.gz0,z.rot||0,z.elev||0));
+  (data.victims||[]).forEach(v=> addVictim(v.gx,v.gz,v.corner,v.color,v.elev||0));
+  (data.balls||[]).forEach(b=> addBall(b.x,b.z,b.elev,b.color));
+  deselect();
+}
+let autosaveTimer = null;
+function scheduleAutosave(){
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(()=> saveToStorage(false), 900);
+}
+async function saveToStorage(notify){
+  try{
+    const data = serialize();
+    if(window.storage && window.storage.set){
+      await window.storage.set('rcj-field-layout', JSON.stringify(data), false);
+      if(notify) toast('ブラウザに保存しました');
+    }
+  }catch(err){ if(notify) toast('保存に失敗しました'); }
+}
+async function loadFromStorage(notify){
+  try{
+    if(!(window.storage && window.storage.get)) return;
+    const res = await window.storage.get('rcj-field-layout', false);
+    if(res && res.value){
+      const data = JSON.parse(res.value);
+      loadFromData(data);
+      if(notify) toast('保存済みフィールドを読み込みました');
+    } else if(notify) toast('保存データがありません');
+  }catch(err){ if(notify) toast('読み込みに失敗しました'); }
+}
+
+/* =========================================================================
+   Keyboard shortcuts
+   ========================================================================= */
+window.addEventListener('keydown', e=>{
+  if(e.key==='r' || e.key==='R'){ rotateSelected(); }
+  else if(e.key==='Delete' || e.key==='Backspace'){ if(selected) e.preventDefault(); deleteSelected(); }
+  else if(e.key==='Escape'){ deselect(); }
+});
+
+/* =========================================================================
+   Animation loop
+   ========================================================================= */
+function animate(now){
+  requestAnimationFrame(animate);
+  seesawList.forEach(p=>{
+    const t = (now||0)/1000;
+    p.rotation.z = Math.sin(t*0.8 + p.userData.phase) * (18*Math.PI/180);
+  });
+  updateCubeCamera();
+  renderer.render(scene, camera);
+  cubeRenderer.render(cubeScene, cubeCamera);
+}
+
+/* =========================================================================
+   Init
+   ========================================================================= */
+function init(){
+  buildPalette();
+  rebuildGrid();
+  resizeRenderer();
+  updateCamera();
+  updateCubeCamera();
+  updateStats();
+  loadFromStorage(false);
+  requestAnimationFrame(animate);
+}
+init();
+</script>
+</body>
+</html>
